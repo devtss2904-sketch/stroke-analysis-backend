@@ -31,68 +31,57 @@ async function testAppLogs() {
       },
     };
 
-    console.log('\n--- TEST 1: Record single unauthenticated crash log ---');
+    console.log('\n--- TEST 1: Record single unauthenticated Bluetooth error log ---');
     const log1 = await appLogService.recordLog(mockUnauthReq, {
-      level: 'error',
-      tag: 'BLE',
-      message: 'Failed to connect to Makefield putter via Bluetooth LE: peripheral timed out',
-      context: {
-        macAddress: 'AA:BB:CC:11:22:33',
-        retryCount: 3,
-        serviceUuid: '0000ffe0-0000-1000-8000-00805f9b34fb',
-      },
-      deviceInfo: {
-        platform: 'ios',
-        appVersion: '1.0.4',
-        osVersion: '17.4',
-        deviceModel: 'iPhone 15 Pro',
-        deviceId: 'device-uuid-test-111',
-      },
+      event: 'BLUETOOTH_CONNECTION_ERROR',
+      user_id: null,
+      timestamp: '2026-11-27T10:08:25.000Z',
       error: {
+        errorCode: 1001,
         name: 'BleTimeoutException',
         message: 'GATT connection timed out after 10000ms',
-        stack: 'Error: GATT timeout\n at BleManager.connect (BleManager.ts:42)',
+        reason: 'Peripheral did not respond',
+        device: {
+          macAddress: 'AA:BB:CC:11:22:33',
+          serviceUuid: '0000ffe0-0000-1000-8000-00805f9b34fb',
+        },
       },
     });
 
     console.log('Successfully recorded single log with ID:', log1._id);
-    if (log1.userId !== null) throw new Error('Unauth log should have null userId');
-    if (log1.tag !== 'BLE' || log1.level !== 'error') throw new Error('Field mismatch');
+    if (log1.user_id !== null) throw new Error('Unauth log should have null user_id');
+    if (log1.event !== 'BLUETOOTH_CONNECTION_ERROR' || log1.error?.errorCode !== 1001 || !(log1.timestamp instanceof Date)) {
+      throw new Error('Field mismatch');
+    }
 
-    console.log('\n--- TEST 2: Record single authenticated user log ---');
+    console.log('\n--- TEST 2: Record single authenticated user log with numeric user_id ---');
     const log2 = await appLogService.recordLog(mockAuthReq, {
-      level: 'info',
-      tag: 'PUTTER_TRACKING',
-      message: 'Started live stroke tracking session',
-      context: {
-        putterId: '6ae98732f25fb30d7f6c5e5d',
-        sessionMode: 'practice',
-      },
-      deviceInfo: {
-        platform: 'android',
-        appVersion: '1.0.4',
-        deviceModel: 'Pixel 8',
-        deviceId: 'device-uuid-test-222',
+      event: 'PUTTER_SYNC_ERROR',
+      user_id: 125,
+      error: {
+        sdk: 'makefield-ble',
+        code: 'SYNC_FAILED',
+        details: { putterId: '6ae98732f25fb30d7f6c5e5d', retry: 2 },
       },
     });
 
-    console.log('Successfully recorded authenticated log with ID:', log2._id);
-    if (!log2.userId || log2.userId.toString() !== mockUserId.toString()) {
-      throw new Error('Authenticated log should have user ID attached');
+    console.log('Successfully recorded log with ID:', log2._id);
+    if (log2.user_id !== 125 || log2.error?.code !== 'SYNC_FAILED') {
+      throw new Error('Log should preserve user_id and full third-party error JSON');
     }
 
     console.log('\n--- TEST 3: Record batch of logs ---');
     const batchRes = await appLogService.recordLog(mockAuthReq, {
       logs: [
         {
-          level: 'debug',
-          tag: 'BLE_FRAME',
-          message: 'Received BLE sensor packet [0x01, 0x4A, 0x22]',
+          event: 'BLE_PACKET_ERROR',
+          user_id: 125,
+          error: { rawBytes: [1, 74, 34], reason: 'CRC mismatch' },
         },
         {
-          level: 'info',
-          tag: 'STROKE_DETECTED',
-          message: 'Putter stroke detected with impact speed 2.4 m/s',
+          event: 'BLE_DISCONNECT',
+          user_id: 125,
+          error: { status: 8, message: 'Connection terminated by peer' },
         },
       ],
     });
@@ -102,18 +91,17 @@ async function testAppLogs() {
 
     console.log('\n--- TEST 4: Query logs with filters ---');
     const queryRes = await appLogService.getLogs({
-      tag: 'BLE',
-      level: 'error',
+      event: 'BLUETOOTH_CONNECTION_ERROR',
       limit: 10,
     });
 
-    console.log(`Found ${queryRes.pagination.totalRecords} logs matching level=error & tag=BLE`);
+    console.log(`Found ${queryRes.pagination.totalRecords} logs matching event=BLUETOOTH_CONNECTION_ERROR`);
     if (queryRes.logs.length === 0) throw new Error('Expected at least 1 log matching filter');
     console.log('Sample retrieved log:', {
       id: queryRes.logs[0]._id,
-      level: queryRes.logs[0].level,
-      tag: queryRes.logs[0].tag,
-      message: queryRes.logs[0].message,
+      event: queryRes.logs[0].event,
+      user_id: queryRes.logs[0].user_id,
+      error: queryRes.logs[0].error,
     });
 
     console.log('\n--- TEST 5: Get log by ID ---');
@@ -130,7 +118,13 @@ async function testAppLogs() {
 
     // Cleanup test logs
     await AppLog.deleteMany({
-      _id: { $in: [log1._id, log2._id, ...batchRes.logs.map((l) => l._id)] },
+      _id: {
+        $in: [
+          log1._id,
+          log2._id,
+          ...batchRes.logs.map((l) => l._id),
+        ],
+      },
     });
     console.log('\nCleaned up test logs.');
 

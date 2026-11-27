@@ -1,45 +1,67 @@
+const mongoose = require('mongoose');
 const appLogRepository = require('../repositories/appLog.repository');
 const ApiError = require('../utils/apiError');
 const logger = require('../utils/logger');
 
+const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+const MAX_BATCH_LOGS = 200;
+
 class AppLogService {
   /**
-   * Helper to format a single log entry with network metadata & user ID
+   * Helper to format a single log entry with event, user_id, full third-party error JSON, and network metadata
    */
   prepareLogEntry(entry, req) {
     const forwarded = req.headers ? req.headers['x-forwarded-for'] : null;
     const ipAddress = (forwarded ? forwarded.split(',')[0].trim() : req.socket?.remoteAddress) || req.ip || null;
     const userAgent = req.headers ? req.headers['user-agent'] : null;
 
-    const resolvedUserId = req.user ? req.user._id : entry.userId || null;
+    let resolvedUserId = null;
+    if (entry.user_id !== undefined && entry.user_id !== null && entry.user_id !== '') {
+      resolvedUserId = entry.user_id;
+    } else if (req.user && req.user._id) {
+      resolvedUserId = req.user._id;
+    }
+
+    let timestamp = new Date();
+    if (entry.timestamp !== undefined && entry.timestamp !== null && entry.timestamp !== '') {
+      const parsedDate = new Date(entry.timestamp);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        timestamp = parsedDate;
+      }
+    }
 
     return {
-      userId: resolvedUserId,
-      level: (entry.level || 'info').toLowerCase(),
-      tag: (entry.tag || 'GENERAL').toUpperCase(),
-      message: entry.message,
-      context: entry.context || {},
-      deviceInfo: entry.deviceInfo || {},
-      error: entry.error || null,
+      event: entry.event,
+      user_id: resolvedUserId,
+      error: entry.error !== undefined ? entry.error : {},
       ipAddress,
       userAgent,
-      timestamp: entry.timestamp ? new Date(entry.timestamp) : new Date(),
+      timestamp,
     };
   }
 
   /**
-   * Record mobile app log(s) - Supports both single log and batch ingestion
+   * Record mobile app log(s) - Supports single { event, user_id, error }, { logs: [...] }, or top-level array [...]
    * @param {Object} req Express request
-   * @param {Object} payload Ingested payload
+   * @param {Object|Array} payload Ingested JSON payload
    */
   async recordLog(req, payload) {
-    // 1. Batch ingestion: { logs: [ ... ] }
-    if (payload.logs && Array.isArray(payload.logs)) {
-      if (payload.logs.length === 0) {
+    const batchItems = Array.isArray(payload)
+      ? payload
+      : payload && Array.isArray(payload.logs)
+        ? payload.logs
+        : null;
+
+    // 1. Batch ingestion: [ ... ] or { logs: [ ... ] }
+    if (batchItems !== null) {
+      if (batchItems.length === 0) {
         throw ApiError.badRequest('Logs array cannot be empty');
       }
+      if (batchItems.length > MAX_BATCH_LOGS) {
+        throw ApiError.badRequest(`Cannot upload more than ${MAX_BATCH_LOGS} log entries in a single request`);
+      }
 
-      const preparedBatch = payload.logs.map((item) => this.prepareLogEntry(item, req));
+      const preparedBatch = batchItems.map((item) => this.prepareLogEntry(item, req));
       const created = await appLogRepository.createBatch(preparedBatch);
 
       logger.debug(`Ingested batch of ${created.length} mobile application logs`);
@@ -53,7 +75,7 @@ class AppLogService {
     const preparedEntry = this.prepareLogEntry(payload, req);
     const created = await appLogRepository.create(preparedEntry);
 
-    logger.debug(`Ingested mobile application log [${created.level.toUpperCase()} - ${created.tag}]: ${created.message}`);
+    logger.debug(`Ingested mobile application log [${created.event}] for user_id=${created.user_id}`);
     return created;
   }
 
@@ -63,28 +85,28 @@ class AppLogService {
   async getLogs(query = {}) {
     const filter = {};
 
-    if (query.level) {
-      filter.level = query.level.toLowerCase();
+    if (query.event) {
+      filter.event = query.event.trim();
     }
 
-    if (query.tag) {
-      filter.tag = query.tag.toUpperCase();
-    }
-
-    if (query.userId) {
-      filter.userId = query.userId;
-    }
-
-    if (query.platform) {
-      filter['deviceInfo.platform'] = query.platform.toLowerCase();
-    }
-
-    if (query.deviceId) {
-      filter['deviceInfo.deviceId'] = query.deviceId;
+    if (query.user_id) {
+      const uid = query.user_id.trim();
+      if (/^\d+$/.test(uid)) {
+        filter.user_id = { $in: [uid, Number(uid)] };
+      } else if (OBJECT_ID_REGEX.test(uid)) {
+        filter.user_id = { $in: [uid, new mongoose.Types.ObjectId(uid)] };
+      } else {
+        filter.user_id = uid;
+      }
     }
 
     if (query.search) {
-      filter.message = { $regex: query.search.trim(), $options: 'i' };
+      const searchRegex = { $regex: query.search.trim(), $options: 'i' };
+      filter.$or = [
+        { event: searchRegex },
+        { 'error.message': searchRegex },
+        { 'error.code': searchRegex },
+      ];
     }
 
     if (query.fromDate || query.toDate) {

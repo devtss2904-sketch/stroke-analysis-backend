@@ -1,36 +1,25 @@
 const Joi = require('joi');
 
-const objectIdRegex = /^[0-9a-fA-F]{24}$/;
-
 const singleLogSchema = Joi.object({
-  level: Joi.string().valid('debug', 'info', 'warn', 'error', 'fatal').default('info'),
-  tag: Joi.string().trim().max(50).default('GENERAL'),
-  message: Joi.string().trim().required().messages({
-    'string.empty': 'Log message is required',
-    'any.required': 'Log message is required',
+  event: Joi.string().trim().max(150).required().messages({
+    'string.empty': 'Event is required',
+    'any.required': 'Event is required',
   }),
-  context: Joi.object().unknown(true).optional(),
-  deviceInfo: Joi.object({
-    platform: Joi.string().trim().max(30).optional(),
-    appVersion: Joi.string().trim().max(30).optional(),
-    buildNumber: Joi.string().trim().max(30).optional(),
-    osVersion: Joi.string().trim().max(30).optional(),
-    deviceModel: Joi.string().trim().max(100).optional(),
-    manufacturer: Joi.string().trim().max(100).optional(),
-    network: Joi.string().trim().max(30).optional(),
-    deviceId: Joi.string().trim().max(100).optional(),
-  }).unknown(true).optional(),
-  error: Joi.object({
-    name: Joi.string().trim().optional(),
-    message: Joi.string().trim().optional(),
-    stack: Joi.string().allow('').optional(),
-    code: Joi.any().optional(),
-  }).unknown(true).optional(),
-  userId: Joi.string().regex(objectIdRegex).optional(),
-  timestamp: Joi.date().iso().optional(),
+  user_id: Joi.alternatives()
+    .try(Joi.string().trim().allow(''), Joi.number())
+    .allow(null)
+    .optional(),
+  error: Joi.alternatives()
+    .try(Joi.object().unknown(true), Joi.array().items(Joi.any()))
+    .required()
+    .messages({
+      'any.required': 'Error JSON is required',
+      'alternatives.types': 'Error must be a valid JSON object or array',
+    }),
+  timestamp: Joi.date().optional(),
 });
 
-// Accepts either a single log object OR an object containing an array of logs: { logs: [...] }
+// Accepts a single { event, user_id, error } log, { logs: [...] }, or top-level array [...]
 const createLogSchema = Joi.alternatives().try(
   singleLogSchema,
   Joi.object({
@@ -38,15 +27,16 @@ const createLogSchema = Joi.alternatives().try(
       'array.min': 'Logs array must contain at least one log entry',
       'array.max': 'Cannot upload more than 200 log entries in a single request',
     }),
+  }),
+  Joi.array().items(singleLogSchema).min(1).max(200).messages({
+    'array.min': 'Logs array must contain at least one log entry',
+    'array.max': 'Cannot upload more than 200 log entries in a single request',
   })
 );
 
 const queryLogSchema = Joi.object({
-  level: Joi.string().valid('debug', 'info', 'warn', 'error', 'fatal').optional(),
-  tag: Joi.string().trim().max(50).optional(),
-  userId: Joi.string().regex(objectIdRegex).optional(),
-  platform: Joi.string().trim().max(30).optional(),
-  deviceId: Joi.string().trim().max(100).optional(),
+  event: Joi.string().trim().max(150).optional(),
+  user_id: Joi.string().trim().max(100).optional(),
   search: Joi.string().trim().max(200).optional(),
   fromDate: Joi.date().iso().optional(),
   toDate: Joi.date().iso().optional(),

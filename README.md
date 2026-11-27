@@ -307,19 +307,15 @@ Allows mobile app developers to push client-side application logs, errors, crash
 ### Log Model Fields
 | Field Name | Type | Description |
 | :--- | :--- | :--- |
-| `userId` | `ObjectId` (optional) | Authenticated user ID (automatically attached if logged in) |
-| `level` | `String` | `'debug'`, `'info'`, `'warn'`, `'error'`, `'fatal'` (default: `'info'`) |
-| `tag` | `String` | Feature tag (e.g. `'BLE'`, `'AUTH'`, `'PUTTER'`, `'SYNC'`, `'NETWORK'`) |
-| `message` | `String` (required) | Main log description |
-| `context` | `Object` | Any arbitrary JSON state, function arguments, or sensor readings |
-| `deviceInfo` | `Object` | `{ platform, appVersion, osVersion, deviceModel, deviceId, network }` |
-| `error` | `Object` | `{ name, message, stack, code }` captured from catch blocks |
+| `event` | `String` (required) | Event name (e.g. `'BLUETOOTH_CONNECTION_ERROR'`, `'BLE_DISCONNECT'`) |
+| `user_id` | `Mixed` (optional) | User ID from payload (e.g. `125`) or authenticated user ObjectId |
+| `error` | `Mixed` (required) | Full third-party error JSON object or array (stored verbatim without stripping keys) |
 | `timestamp` | `Date` | Timestamp of event on client device (default: `Date.now`) |
 
 > Auto-Expiration: Logs automatically expire after 30 days via MongoDB TTL index to prevent database bloat.
 
 ### Endpoints
-- `POST /api/v1/app-logs` — Record client log (supports both unauthenticated crash logs & authenticated user logs; accepts single log or `{ "logs": [...] }` batch).
-- `GET /api/v1/app-logs` — Query/filter logs (`?level=error&tag=BLE&search=peripheral&page=1&limit=50`).
+- `POST /api/v1/app-logs` — Record client error log (`{ event, user_id, error }`, `{ "logs": [...] }`, or `[...]`).
+- `GET /api/v1/app-logs` — Query/filter logs (`?event=BLUETOOTH_CONNECTION_ERROR&user_id=125&search=timeout&page=1&limit=50`).
 - `GET /api/v1/app-logs/:id` — Get single log detail.
 - `DELETE /api/v1/app-logs?days=30` — Clear logs older than X days.

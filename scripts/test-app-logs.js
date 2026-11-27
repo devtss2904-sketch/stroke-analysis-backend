@@ -31,16 +31,25 @@ async function testAppLogs() {
       },
     };
 
-    console.log('\n--- TEST 1: Record single unauthenticated Bluetooth error log ---');
+    console.log('\n--- TEST 1: Record log with only mandatory user_id ---');
     const log1 = await appLogService.recordLog(mockUnauthReq, {
+      user_id: 125,
+    });
+
+    console.log('Successfully recorded single log with ID:', log1._id);
+    if (log1.user_id !== 125 || log1.event !== null || log1.error !== null) {
+      throw new Error('Only user_id log field mismatch');
+    }
+
+    console.log('\n--- TEST 2: Record Bluetooth error log with event, user_id, timestamp, error ---');
+    const log2 = await appLogService.recordLog(mockAuthReq, {
       event: 'BLUETOOTH_CONNECTION_ERROR',
-      user_id: null,
+      user_id: 125,
       timestamp: '2026-11-27T10:08:25.000Z',
       error: {
         errorCode: 1001,
         name: 'BleTimeoutException',
         message: 'GATT connection timed out after 10000ms',
-        reason: 'Peripheral did not respond',
         device: {
           macAddress: 'AA:BB:CC:11:22:33',
           serviceUuid: '0000ffe0-0000-1000-8000-00805f9b34fb',
@@ -48,39 +57,20 @@ async function testAppLogs() {
       },
     });
 
-    console.log('Successfully recorded single log with ID:', log1._id);
-    if (log1.user_id !== null) throw new Error('Unauth log should have null user_id');
-    if (log1.event !== 'BLUETOOTH_CONNECTION_ERROR' || log1.error?.errorCode !== 1001 || !(log1.timestamp instanceof Date)) {
-      throw new Error('Field mismatch');
-    }
-
-    console.log('\n--- TEST 2: Record single authenticated user log with numeric user_id ---');
-    const log2 = await appLogService.recordLog(mockAuthReq, {
-      event: 'PUTTER_SYNC_ERROR',
-      user_id: 125,
-      error: {
-        sdk: 'makefield-ble',
-        code: 'SYNC_FAILED',
-        details: { putterId: '6ae98732f25fb30d7f6c5e5d', retry: 2 },
-      },
-    });
-
     console.log('Successfully recorded log with ID:', log2._id);
-    if (log2.user_id !== 125 || log2.error?.code !== 'SYNC_FAILED') {
-      throw new Error('Log should preserve user_id and full third-party error JSON');
+    if (log2.user_id !== 125 || log2.event !== 'BLUETOOTH_CONNECTION_ERROR' || log2.error?.errorCode !== 1001 || !(log2.timestamp instanceof Date)) {
+      throw new Error('Log should preserve user_id, event, timestamp, and full third-party error JSON');
     }
 
-    console.log('\n--- TEST 3: Record batch of logs ---');
+    console.log('\n--- TEST 3: Record batch of logs (mixed optional fields) ---');
     const batchRes = await appLogService.recordLog(mockAuthReq, {
       logs: [
         {
-          event: 'BLE_PACKET_ERROR',
           user_id: 125,
-          error: { rawBytes: [1, 74, 34], reason: 'CRC mismatch' },
         },
         {
-          event: 'BLE_DISCONNECT',
           user_id: 125,
+          event: 'BLE_DISCONNECT',
           error: { status: 8, message: 'Connection terminated by peer' },
         },
       ],

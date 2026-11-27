@@ -1,19 +1,20 @@
 const Joi = require('joi');
 
 const singleLogSchema = Joi.object({
-  event: Joi.string().trim().max(150).required().messages({
-    'string.empty': 'Event is required',
-    'any.required': 'Event is required',
-  }),
   user_id: Joi.alternatives()
-    .try(Joi.string().trim().allow(''), Joi.number())
-    .allow(null)
-    .optional(),
-  error: Joi.alternatives()
-    .try(Joi.object().unknown(true), Joi.array().items(Joi.any()))
+    .try(Joi.string().trim().min(1), Joi.number())
     .required()
     .messages({
-      'any.required': 'Error JSON is required',
+      'string.empty': 'user_id is required',
+      'any.required': 'user_id is required',
+      'alternatives.types': 'user_id must be a valid string or number',
+    }),
+  event: Joi.string().trim().max(150).allow(null, '').optional(),
+  error: Joi.alternatives()
+    .try(Joi.object().unknown(true), Joi.array().items(Joi.any()))
+    .allow(null)
+    .optional()
+    .messages({
       'alternatives.types': 'Error must be a valid JSON object or array',
     }),
   timestamp: Joi.date().optional(),

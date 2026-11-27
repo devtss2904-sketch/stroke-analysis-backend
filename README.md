@@ -307,10 +307,10 @@ Allows mobile app developers to push client-side application logs, errors, crash
 ### Log Model Fields
 | Field Name | Type | Description |
 | :--- | :--- | :--- |
-| `event` | `String` (required) | Event name (e.g. `'BLUETOOTH_CONNECTION_ERROR'`, `'BLE_DISCONNECT'`) |
-| `user_id` | `Mixed` (optional) | User ID from payload (e.g. `125`) or authenticated user ObjectId |
-| `error` | `Mixed` (required) | Full third-party error JSON object or array (stored verbatim without stripping keys) |
-| `timestamp` | `Date` | Timestamp of event on client device (default: `Date.now`) |
+| `user_id` | `Mixed` (required) | User ID from payload (e.g. `125`) or authenticated user ObjectId |
+| `event` | `String` (optional) | Event name (e.g. `'BLUETOOTH_CONNECTION_ERROR'`, `'BLE_DISCONNECT'`) |
+| `error` | `Mixed` (optional) | Full third-party error JSON object or array (stored verbatim without stripping keys) |
+| `timestamp` | `Date` (optional) | Timestamp of event on client device (default: `Date.now`) |
 
 > Auto-Expiration: Logs automatically expire after 30 days via MongoDB TTL index to prevent database bloat.
 

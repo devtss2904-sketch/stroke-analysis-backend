@@ -2,26 +2,25 @@ const mongoose = require('mongoose');
 
 const appLogSchema = new mongoose.Schema(
   {
-    // Event name (e.g. 'BLUETOOTH_CONNECTION_ERROR', 'USER_LOGIN')
-    event: {
-      type: String,
-      trim: true,
-      required: [true, 'Event is required'],
+    // User identifier (mandatory: numeric ID, string ID, or ObjectId)
+    user_id: {
+      type: mongoose.Schema.Types.Mixed,
+      required: [true, 'user_id is required'],
       index: true,
     },
 
-    // User identifier (numeric ID, string ID, authenticated ObjectId, or null)
-    user_id: {
-      type: mongoose.Schema.Types.Mixed,
+    // Event name (optional, e.g. 'BLUETOOTH_CONNECTION_ERROR', 'USER_LOGIN')
+    event: {
+      type: String,
+      trim: true,
       default: null,
       index: true,
     },
 
-    // Full third-party error JSON object/array
+    // Full third-party error JSON object/array (optional)
     error: {
       type: mongoose.Schema.Types.Mixed,
-      required: [true, 'Error JSON is required'],
-      default: {},
+      default: null,
     },
 
     // Network metadata

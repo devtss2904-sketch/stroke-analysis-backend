@@ -22,6 +22,10 @@ class AppLogService {
       resolvedUserId = req.user._id;
     }
 
+    if (resolvedUserId === null) {
+      throw ApiError.badRequest('user_id is required');
+    }
+
     let timestamp = new Date();
     if (entry.timestamp !== undefined && entry.timestamp !== null && entry.timestamp !== '') {
       const parsedDate = new Date(entry.timestamp);
@@ -30,10 +34,15 @@ class AppLogService {
       }
     }
 
+    const event =
+      entry.event !== undefined && entry.event !== null && String(entry.event).trim() !== ''
+        ? String(entry.event).trim()
+        : null;
+
     return {
-      event: entry.event,
       user_id: resolvedUserId,
-      error: entry.error !== undefined ? entry.error : {},
+      event,
+      error: entry.error !== undefined ? entry.error : null,
       ipAddress,
       userAgent,
       timestamp,
@@ -41,7 +50,7 @@ class AppLogService {
   }
 
   /**
-   * Record mobile app log(s) - Supports single { event, user_id, error }, { logs: [...] }, or top-level array [...]
+   * Record mobile app log(s) - Supports single { user_id, event?, error? }, { logs: [...] }, or top-level array [...]
    * @param {Object} req Express request
    * @param {Object|Array} payload Ingested JSON payload
    */
@@ -75,7 +84,7 @@ class AppLogService {
     const preparedEntry = this.prepareLogEntry(payload, req);
     const created = await appLogRepository.create(preparedEntry);
 
-    logger.debug(`Ingested mobile application log [${created.event}] for user_id=${created.user_id}`);
+    logger.debug(`Ingested mobile application log [${created.event || 'APP_LOG'}] for user_id=${created.user_id}`);
     return created;
   }
 
